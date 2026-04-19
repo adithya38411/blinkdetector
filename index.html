@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Blink-Based Fatigue Detector</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body class="level-green">
+    <div class="app-shell" id="appShell">
+      <header class="topbar">
+        <div>
+          <h1>Fatigue Detector</h1>
+          <p class="subhead">Blink tracking from your webcam</p>
+        </div>
+        <div class="topbar-actions">
+          <div class="profile-chip" id="profileChip">
+            <span class="avatar" id="profileAvatar">U</span>
+            <span id="profileName">User</span>
+          </div>
+          <span class="camera-pill" id="cameraState">Camera starting...</span>
+          <button class="secondary-button" id="focusModeButton" type="button">
+            Focus Mode
+          </button>
+          <button class="secondary-button" id="settingsToggle" type="button">
+            Settings
+          </button>
+          <button class="danger-button" id="endSessionButton" type="button">
+            End Session
+          </button>
+        </div>
+      </header>
+
+      <main class="workspace">
+        <section class="camera-panel" aria-label="Camera feed">
+          <div class="video-frame" id="videoFrame">
+            <video
+              id="inputVideo"
+              autoplay
+              playsinline
+              muted
+              aria-hidden="true"
+            ></video>
+            <canvas id="outputCanvas" aria-label="Mirrored webcam feed"></canvas>
+
+            <div class="camera-message" id="cameraMessage" hidden>
+              <h2>Camera unavailable</h2>
+              <p id="cameraMessageText">
+                Allow camera access in your browser to start fatigue detection.
+              </p>
+              <button class="secondary-button" id="retryCameraButton" type="button">
+                Retry Camera
+              </button>
+            </div>
+
+            <div class="face-warning" id="faceWarning" hidden>
+              Face not detected. Center your face and keep the camera clear.
+            </div>
+          </div>
+
+          <div class="camera-footer">
+            <span id="fpsReadout">Processing: -- FPS</span>
+            <span id="earSelfTest">EAR self-test pending</span>
+            <span id="calibrationState">Calibration pending</span>
+          </div>
+        </section>
+
+        <aside class="dashboard-panel" aria-label="Live fatigue dashboard">
+          <section class="status-card score-card">
+            <div class="section-heading">
+              <span>Score</span>
+              <span class="status-badge" id="statusBadge">Alert</span>
+            </div>
+            <div class="score-layout">
+              <div class="score-ring" id="scoreRing">
+                <div class="score-core">
+                  <strong id="fatigueScore">0</strong>
+                  <span id="scoreUnit">/ 100</span>
+                </div>
+              </div>
+              <div class="score-copy">
+                <p id="statusText">Alert</p>
+                <span id="statusDetail">Eyes open and blink pattern normal.</span>
+              </div>
+            </div>
+          </section>
+
+          <section class="stats-grid">
+            <article class="stat-card">
+                <span>Blinks/min</span>
+              <strong id="blinkRate">0.0</strong>
+            </article>
+            <article class="stat-card">
+              <span>Session</span>
+              <strong id="sessionDuration">00:00:00</strong>
+            </article>
+            <article class="stat-card">
+              <span>Average EAR</span>
+              <strong id="averageEar">0.000</strong>
+            </article>
+            <article class="stat-card">
+                <span>Blinks</span>
+              <strong id="blinkCount">0</strong>
+            </article>
+          </section>
+
+          <section class="status-card environment-card">
+            <div class="section-heading">
+              <span>Environment</span>
+              <strong id="environmentScore">-- / 100</strong>
+            </div>
+            <div class="progress-track" aria-hidden="true">
+              <div class="progress-fill" id="environmentBar"></div>
+            </div>
+            <p class="small-note" id="environmentDetail">Checking room lighting...</p>
+          </section>
+
+          <section class="status-card">
+            <div class="section-heading">
+              <span>PERCLOS</span>
+              <strong id="perclosValue">0.0%</strong>
+            </div>
+            <div class="progress-track" aria-hidden="true">
+              <div class="progress-fill" id="perclosBar"></div>
+            </div>
+            <p class="small-note">
+              Danger begins above 15% eye closure over the last 60 seconds.
+            </p>
+          </section>
+
+          <section class="status-card chart-card">
+            <div class="section-heading">
+              <span>History</span>
+              <strong id="peakScore">Peak 0</strong>
+            </div>
+            <div class="chart-wrap">
+              <canvas id="fatigueChart" aria-label="Fatigue score line graph"></canvas>
+            </div>
+          </section>
+        </aside>
+      </main>
+    </div>
+
+    <button class="focus-orb" id="focusOrb" type="button" aria-label="Open fatigue dashboard" hidden>
+      <span id="focusOrbValue">0</span>
+    </button>
+
+    <aside class="settings-sidebar" id="settingsSidebar" aria-label="Settings">
+      <div class="settings-header">
+        <div>
+          <h2>Settings</h2>
+        </div>
+        <button class="icon-button" id="closeSettings" type="button" aria-label="Close settings">
+          x
+        </button>
+      </div>
+
+      <section class="settings-section">
+        <h3>Profile</h3>
+        <label class="control-group" for="profileSelect">
+          <span>Switch profile</span>
+          <select id="profileSelect"></select>
+        </label>
+
+        <label class="control-group" for="profileNameInput">
+          <span>Name</span>
+          <input id="profileNameInput" type="text" maxlength="32" />
+        </label>
+
+        <label class="control-group" for="workHoursInput">
+          <span>Typical work hours</span>
+          <input id="workHoursInput" type="text" placeholder="09:00-17:00" />
+        </label>
+
+        <label class="control-group" for="jobTypeSelect">
+          <span>Job type</span>
+          <select id="jobTypeSelect">
+            <option>Driver</option>
+            <option>Student</option>
+            <option>Office</option>
+            <option>Night Shift</option>
+          </select>
+        </label>
+
+        <label class="control-group" for="profileSensitivity">
+          <span>Sensitivity preference</span>
+          <select id="profileSensitivity">
+            <option value="low">Low</option>
+            <option value="medium">Medium</option>
+            <option value="high">High</option>
+          </select>
+        </label>
+
+        <div class="button-row">
+          <button class="secondary-button" id="saveProfileButton" type="button">Save</button>
+          <button class="secondary-button" id="newProfileButton" type="button">New</button>
+        </div>
+      </section>
+
+      <label class="control-group" for="earThreshold">
+        <span>EAR threshold</span>
+        <strong id="earThresholdValue">0.25</strong>
+        <input id="earThreshold" type="range" min="0.20" max="0.30" step="0.01" value="0.25" />
+      </label>
+
+      <button class="secondary-button full-button" id="recalibrateButton" type="button">
+        Recalibrate Eyes
+      </button>
+
+      <label class="control-group" for="alertVolume">
+        <span>Alert volume</span>
+        <strong id="alertVolumeValue">70%</strong>
+        <input id="alertVolume" type="range" min="0" max="1" step="0.05" value="0.7" />
+      </label>
+
+      <label class="switch-row" for="showLandmarks">
+        <span>Eye dots</span>
+        <input id="showLandmarks" type="checkbox" checked />
+      </label>
+
+      <label class="switch-row" for="enableNotifications">
+        <span>Notifications</span>
+        <input id="enableNotifications" type="checkbox" />
+      </label>
+
+      <label class="switch-row" for="enableVoiceAlerts">
+        <span>Voice alerts</span>
+        <input id="enableVoiceAlerts" type="checkbox" checked />
+      </label>
+
+      <label class="control-group" for="soundType">
+        <span>Alert sound type</span>
+        <select id="soundType">
+          <option value="beep">Beep</option>
+          <option value="voice">Voice warning</option>
+          <option value="alarm" selected>Alarm</option>
+          <option value="nature">Nature sounds</option>
+        </select>
+      </label>
+
+      <label class="control-group" for="voiceLanguage">
+        <span>Voice language</span>
+        <select id="voiceLanguage">
+          <option value="en">English</option>
+          <option value="es">Spanish</option>
+          <option value="fr">French</option>
+          <option value="hi">Hindi</option>
+        </select>
+      </label>
+
+      <label class="control-group" for="scoreDisplayMode">
+        <span>Fatigue score display</span>
+        <select id="scoreDisplayMode">
+          <option value="percentage">Percentage</option>
+          <option value="color">Color only</option>
+          <option value="emoji">Emoji only</option>
+        </select>
+      </label>
+
+      <label class="control-group" for="themeSelect">
+        <span>Theme</span>
+        <select id="themeSelect">
+          <option value="dark">Dark</option>
+          <option value="light">Light</option>
+        </select>
+      </label>
+
+      <label class="control-group" for="alertFrequency">
+        <span>Alert frequency</span>
+        <select id="alertFrequency">
+          <option value="aggressive">Aggressive</option>
+          <option value="balanced" selected>Balanced</option>
+          <option value="minimal">Minimal</option>
+        </select>
+      </label>
+    </aside>
+
+    <div class="modal" id="dangerModal" hidden role="dialog" aria-modal="true">
+      <div class="modal-surface danger-modal">
+        <h2>DANGER &mdash; Take a Break!</h2>
+        <p>
+          Your blink pattern indicates elevated fatigue. Pause, look away from
+          the screen, hydrate, and rest before continuing.
+        </p>
+        <button class="primary-button" id="ackDanger" type="button">I understand</button>
+      </div>
+    </div>
+
+    <div class="modal" id="reportModal" hidden role="dialog" aria-modal="true">
+      <div class="modal-surface report-modal">
+        <div class="modal-header">
+          <h2>Session Report</h2>
+          <button class="icon-button" id="closeReport" type="button" aria-label="Close report">
+            x
+          </button>
+        </div>
+        <div class="report-content" id="reportContent"></div>
+        <div class="modal-actions">
+          <button class="secondary-button" id="downloadTxt" type="button">
+            Download .txt
+          </button>
+          <button class="secondary-button" id="downloadPdf" type="button">
+            Download PDF
+          </button>
+          <button class="secondary-button" id="downloadImage" type="button">
+            Share image
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/chart.js" crossorigin="anonymous"></script>
+    <script
+      src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js"
+      crossorigin="anonymous"
+    ></script>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>
